@@ -2,33 +2,41 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: hr_ats
+      POSTGRES_DB: hr_search
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
-    volumes:
-      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  ml-service:
-    build: ./ml-service
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+
+  search-service:
+    build: ./search-service
+    environment:
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
     ports:
       - "8000:8000"
+    depends_on:
+      - qdrant
 
   backend:
     build: ./backend-csharp
     environment:
-      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=hr_ats;Username=postgres;Password=postgres"
-      ML_SERVICE_URL: "http://ml-service:8000/classify"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=hr_search;Username=postgres;Password=postgres"
+      SEARCH_SERVICE_URL: "http://search-service:8000"
     ports:
       - "5000:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      ml-service:
+      search-service:
         condition: service_started
